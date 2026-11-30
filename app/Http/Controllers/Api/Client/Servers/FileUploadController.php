@@ -4,6 +4,7 @@ namespace Pterodactyl\Http\Controllers\Api\Client\Servers;
 
 use Carbon\CarbonImmutable;
 use Pterodactyl\Models\User;
+use Pterodactyl\Models\Permission;
 use Pterodactyl\Enum\JwtScope;
 use Pterodactyl\Models\Server;
 use Illuminate\Http\JsonResponse;
@@ -43,7 +44,11 @@ class FileUploadController extends ClientApiController
         $token = $this->jwtService
             ->setExpiresAt(CarbonImmutable::now()->addMinutes(15))
             ->setUser($user)
-            ->setClaims(['server_uuid' => $server->uuid])
+            ->setClaims([
+                'server_uuid' => $server->uuid,
+                'can_overwrite' => $user->can(Permission::ACTION_FILE_UPDATE, $server),
+                'upload_limit_bytes' => $server->node->upload_size * 1024 * 1024,
+            ])
             ->setScopes(JwtScope::FileUpload)
             ->handle($server->node, $user->id . $server->uuid);
 

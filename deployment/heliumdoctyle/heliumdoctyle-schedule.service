@@ -1,0 +1,9 @@
+[Unit]
+Description=Run Helium Panel scheduled operations
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/heliumdoctyle
+ExecStart=/usr/bin/php artisan schedule:run
+NoNewPrivileges=yes

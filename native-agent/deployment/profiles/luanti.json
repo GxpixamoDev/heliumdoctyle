@@ -1,0 +1,6 @@
+{
+  "helium/luanti:5": {
+    "startup": "luantiserver --gameid minetest --port {{SERVER_PORT}}",
+    "argv": ["/usr/libexec/luanti/luantiserver", "--config", "/dev/null", "--world", "world", "--logfile", "server.log", "--gameid", "minetest", "--port", "{{SERVER_PORT}}"]
+  }
+}

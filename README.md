@@ -1,3 +1,7 @@
+# HeliumDoctyle
+
+Pterodactyl Panel v1.15.2 with the Helium native Linux game supervisor. See the [Ubuntu VM installer and supported features](deployment/heliumdoctyle/README.md).
+
 <p align="center">
   <a href="https://pterodactyl.io">
     <picture>

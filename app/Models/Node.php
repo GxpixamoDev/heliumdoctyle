@@ -3,7 +3,6 @@
 namespace Pterodactyl\Models;
 
 use Illuminate\Support\Str;
-use Symfony\Component\Yaml\Yaml;
 use Illuminate\Container\Container;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Contracts\Encryption\Encrypter;
@@ -141,29 +140,23 @@ class Node extends Model implements Identifiable
      */
     public function getConfiguration(): array
     {
+        $local = $this->scheme === 'http' && in_array($this->fqdn, ['127.0.0.1', '127.0.0.2', 'localhost'], true);
+        $proxy = $this->scheme === 'https' && $this->behind_proxy;
+        $tls = !$local && !$proxy;
+        $host = $local ? $this->fqdn : ($proxy ? '127.0.0.1' : '0.0.0.0');
+        $panel = rtrim(config('app.url'), '/');
+
         return [
-            'debug' => false,
-            'uuid' => $this->uuid,
-            'token_id' => $this->daemon_token_id,
-            'token' => Container::getInstance()->make(Encrypter::class)->decrypt($this->daemon_token),
-            'api' => [
-                'host' => '0.0.0.0',
-                'port' => $this->daemonListen,
-                'ssl' => [
-                    'enabled' => (!$this->behind_proxy && $this->scheme === 'https'),
-                    'cert' => '/etc/letsencrypt/live/' . Str::lower($this->fqdn) . '/fullchain.pem',
-                    'key' => '/etc/letsencrypt/live/' . Str::lower($this->fqdn) . '/privkey.pem',
-                ],
-                'upload_limit' => $this->upload_size,
-            ],
-            'system' => [
-                'data' => $this->daemonBase,
-                'sftp' => [
-                    'bind_port' => $this->daemonSFTP,
-                ],
-            ],
-            'allowed_mounts' => $this->mounts->pluck('source')->toArray(),
-            'remote' => route('index'),
+            'Listen' => $host . ':' . ($proxy ? 8081 : $this->daemonListen),
+            'Panel' => $panel,
+            'Issuer' => $panel,
+            'Audience' => $this->getConnectionAddress(),
+            'TokenID' => $this->daemon_token_id,
+            'Token' => $this->getDecryptedKey(),
+            'BehindProxy' => $proxy,
+            'LocalTest' => $local,
+            'Cert' => $tls ? '/etc/letsencrypt/live/' . Str::lower($this->fqdn) . '/fullchain.pem' : '',
+            'Key' => $tls ? '/etc/letsencrypt/live/' . Str::lower($this->fqdn) . '/privkey.pem' : '',
         ];
     }
 
@@ -172,7 +165,7 @@ class Node extends Model implements Identifiable
      */
     public function getYamlConfiguration(): string
     {
-        return Yaml::dump($this->getConfiguration(), 4, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
+        return $this->getJsonConfiguration(true);
     }
 
     /**

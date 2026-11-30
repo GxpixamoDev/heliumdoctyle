@@ -38,7 +38,7 @@
                 <pre class="no-margin">{{ $node->getYamlConfiguration() }}</pre>
             </div>
             <div class="box-footer">
-                <p class="no-margin">This file should be placed in your daemon's root directory (usually <code>/etc/pterodactyl</code>) in a file called <code>config.yml</code>.</p>
+                <p class="no-margin">Save the native node configuration as <code>/etc/helium-node/config.json</code>. Limit access to root and the helium-node service account.</p>
             </div>
         </div>
     </div>
@@ -50,7 +50,7 @@
             <div class="box-body">
                 <p class="text-muted small">
                     Use the button below to generate a custom deployment command that can be used to configure
-                    wings on the target server with a single command.
+                    the native agent on the target server.
                 </p>
             </div>
             <div class="box-footer">
@@ -73,7 +73,7 @@
             swal({
                 type: 'success',
                 title: 'Token created.',
-                text: '<p>To auto-configure your node run the following command:<br /><small><pre>cd /etc/pterodactyl && sudo wings configure --panel-url {{ config('app.url') }} --token ' + data.token + ' --node ' + data.node + '{{ config('app.debug') ? ' --allow-insecure' : '' }}</pre></small></p>',
+                text: '<p>In a root shell on the target VM, run this from your HeliumDoctyle checkout:</p><pre>umask 077\ncurl -fsS -H &quot;Authorization: Bearer ' + data.token + '&quot; {{ rtrim(config('app.url'), '/') }}/api/application/nodes/' + data.node + '/configuration -o helium-node.json &amp;&amp; bash deployment/heliumdoctyle/install-native.sh --node-config helium-node.json</pre>',
                 html: true
             })
         }).fail(function () {

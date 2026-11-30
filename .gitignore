@@ -35,3 +35,6 @@ resources/lang/locales.js
 /public/build
 /public/hot
 result
+
+# Optional local build for installation on a VM
+/native-build/

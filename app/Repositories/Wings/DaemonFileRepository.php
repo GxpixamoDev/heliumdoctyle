@@ -55,7 +55,7 @@ class DaemonFileRepository extends DaemonRepository
      *
      * @throws DaemonConnectionException
      */
-    public function putContent(string $path, string $content): ResponseInterface
+    public function putContent(string $path, string $content, bool $canCreate = true, bool $canUpdate = true): ResponseInterface
     {
         Assert::isInstanceOf($this->server, Server::class);
 
@@ -63,7 +63,7 @@ class DaemonFileRepository extends DaemonRepository
             return $this->getHttpClient()->post(
                 sprintf('/api/servers/%s/files/write', $this->server->uuid),
                 [
-                    'query' => ['file' => $path],
+                    'query' => ['file' => $path, 'exclusive' => (int) !$canUpdate, 'existing' => (int) !$canCreate],
                     'body' => $content,
                 ]
             );
@@ -224,7 +224,7 @@ class DaemonFileRepository extends DaemonRepository
      *
      * @throws DaemonConnectionException
      */
-    public function decompressFile(?string $root, string $file): ResponseInterface
+    public function decompressFile(?string $root, string $file, bool $overwrite = false): ResponseInterface
     {
         Assert::isInstanceOf($this->server, Server::class);
 
@@ -235,6 +235,7 @@ class DaemonFileRepository extends DaemonRepository
                     'json' => [
                         'root' => $root ?? '/',
                         'file' => $file,
+                        'overwrite' => $overwrite,
                     ],
                     // Wait for up to 15 minutes for the decompress to be completed when calling this endpoint
                     // since it will likely take quite awhile for large directories.

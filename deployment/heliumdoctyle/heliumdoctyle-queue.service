@@ -1,0 +1,13 @@
+[Unit]
+Description=Helium Panel queue worker
+After=network.target
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/heliumdoctyle
+ExecStart=/usr/bin/php artisan queue:work --queue=high,standard,default,low --sleep=2 --tries=3 --timeout=90
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+[Install]
+WantedBy=multi-user.target

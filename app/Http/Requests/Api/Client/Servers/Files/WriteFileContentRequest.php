@@ -3,19 +3,13 @@
 namespace Pterodactyl\Http\Requests\Api\Client\Servers\Files;
 
 use Pterodactyl\Models\Permission;
-use Pterodactyl\Contracts\Http\ClientPermissionsRequest;
 use Pterodactyl\Http\Requests\Api\Client\ClientApiRequest;
 
-class WriteFileContentRequest extends ClientApiRequest implements ClientPermissionsRequest
+class WriteFileContentRequest extends ClientApiRequest
 {
-    /**
-     * Returns the permissions string indicating which permission should be used to
-     * validate that the authenticated user has permission to perform this action aganist
-     * the given resource (server).
-     */
-    public function permission(): string
+    public function authorize(): bool
     {
-        return Permission::ACTION_FILE_CREATE;
+        return $this->user()->canAny([Permission::ACTION_FILE_CREATE, Permission::ACTION_FILE_UPDATE], $this->route('server'));
     }
 
     /**

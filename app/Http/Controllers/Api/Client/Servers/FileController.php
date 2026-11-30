@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Response;
 use Pterodactyl\Enum\JwtScope;
 use Pterodactyl\Models\Server;
+use Pterodactyl\Models\Permission;
 use Illuminate\Http\JsonResponse;
 use Pterodactyl\Facades\Activity;
 use Pterodactyl\Services\Nodes\NodeJWTService;
@@ -108,7 +109,12 @@ class FileController extends ClientApiController
      */
     public function write(WriteFileContentRequest $request, Server $server): JsonResponse
     {
-        $this->fileRepository->setServer($server)->putContent($request->get('file'), $request->getContent());
+        $this->fileRepository->setServer($server)->putContent(
+            $request->get('file'),
+            $request->getContent(),
+            $request->user()->can(Permission::ACTION_FILE_CREATE, $server),
+            $request->user()->can(Permission::ACTION_FILE_UPDATE, $server),
+        );
 
         Activity::event('server:file.write')->property('file', $request->get('file'))->log();
 
@@ -198,7 +204,8 @@ class FileController extends ClientApiController
 
         $this->fileRepository->setServer($server)->decompressFile(
             $request->input('root'),
-            $request->input('file')
+            $request->input('file'),
+            $request->user()->can(Permission::ACTION_FILE_UPDATE, $server)
         );
 
         Activity::event('server:file.decompress')

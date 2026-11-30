@@ -1,0 +1,8 @@
+[Unit]
+Description=Check the Helium Panel schedule every minute
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=true
+[Install]
+WantedBy=timers.target

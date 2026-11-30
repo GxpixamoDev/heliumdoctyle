@@ -1,0 +1,28 @@
+{
+    "meta": {
+        "version": "PTDL_v2"
+    },
+    "name": "Luanti",
+    "author": "helium@example.org",
+    "description": "Native Luanti with Minetest Game. The runtime is installed with the node.",
+    "docker_images": {
+        "Native Luanti 5": "helium/luanti:5"
+    },
+    "startup": "luantiserver --gameid minetest --port {{SERVER_PORT}}",
+    "features": [],
+    "file_denylist": [],
+    "config": {
+        "files": "{}",
+        "startup": "{\"done\": \"listening on\"}",
+        "logs": "{}",
+        "stop": "/shutdown"
+    },
+    "scripts": {
+        "installation": {
+            "script": "",
+            "container": "",
+            "entrypoint": ""
+        }
+    },
+    "variables": []
+}
