@@ -33,7 +33,7 @@ apt-get update -qq
 apt-get -o DPkg::Lock::Timeout=180 install -y --no-install-recommends nginx mariadb-server php8.3-fpm php-cli php-mysql php-xml php-zip php-bcmath php-curl php-mbstring php-gd composer rsync unzip curl ca-certificates
 systemctl enable --now mariadb php8.3-fpm
 install -d "$app"
-rsync -a --exclude=.git --exclude=.env --exclude=vendor --exclude=node_modules --exclude=bootstrap/cache --exclude=storage "$src/" "$app/"
+rsync -a --chown=root:root --chmod=go-w --exclude=.git --exclude=.env --exclude=vendor --exclude=node_modules --exclude=bootstrap/cache --exclude=storage "$src/" "$app/"
 cd "$app"
 install -d -o www-data -g www-data storage/{logs,app/public,framework/{cache/data,sessions,views}} bootstrap/cache
 cache="$state/panel-1.15.2.tar.gz"
