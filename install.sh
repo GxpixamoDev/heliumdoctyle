@@ -56,7 +56,7 @@ if [[ ! -f .env ]]; then
     if [[ -z $domain ]]; then printf '\nRECAPTCHA_ENABLED=false\n' >> .env.new; fi
     chown root:www-data .env.new; chmod 0640 .env.new; mv .env.new .env
 fi
-COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+COMPOSER_HOME="${COMPOSER_HOME:-/root/.config/composer}" COMPOSER_CACHE_DIR="${COMPOSER_CACHE_DIR:-/root/.cache/composer}" COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 chown -R www-data:www-data storage bootstrap/cache
 runuser -u www-data -- php artisan migrate --force
 password_file=${HELIUM_PASSWORD_FILE:-}
