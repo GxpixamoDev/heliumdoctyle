@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Run in the OUTER sandbox when the nested VM is reachable via SSH.
+set -euo pipefail
+if [[ $# -lt 1 || $# -gt 2 || $1 == -* ]]; then
+    echo 'Usage: forward user@guest-ssh-host [ssh-port]' >&2
+    exit 2
+fi
+bind=${HELIUM_FORWARD_BIND:-0.0.0.0}
+[[ $bind =~ ^[0-9]+([.][0-9]+){3}$ ]] || { echo 'Invalid forwarding address.' >&2; exit 2; }
+target=$1
+port=${2:-22}
+[[ $port =~ ^[1-9][0-9]{0,4}$ ]] && ((10#$port <= 65535)) || { echo 'Invalid SSH port.' >&2; exit 2; }
+dir=$(mktemp -d)
+cleanup() {
+    ssh -S "$dir/control" -O exit -p "$port" "$target" >/dev/null 2>&1 || true
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+ssh -M -S "$dir/control" -fN -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -p "$port" "$target"
+guest=$(ssh -S "$dir/control" -p "$port" "$target" "ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++) if (\$i==\"src\") {print \$(i+1);exit}}'")
+[[ $guest =~ ^[0-9]+([.][0-9]+){3}$ ]] || { echo 'Could not resolve the guest interface address.' >&2; exit 1; }
+ssh -S "$dir/control" -O forward -L "$bind:8080:$guest:8080" -p "$port" "$target"
+echo "Forwarding sandbox port 8080 to the guest. Keep this terminal open. Press Ctrl-C to stop."
+while ssh -S "$dir/control" -O check -p "$port" "$target" >/dev/null 2>&1; do sleep 3; done
+echo 'The guest SSH connection closed.' >&2
+exit 1

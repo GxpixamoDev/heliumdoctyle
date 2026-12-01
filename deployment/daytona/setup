@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+set -euo pipefail
+src=$(cd "$(dirname "$0")/../.." && pwd)
+app=/opt/heliumdoctyle
+state=/var/lib/heliumdoctyle-install
+mode=${1:-install}
+[[ $EUID == 0 && -d /run/systemd/system ]] || { echo 'Run with sudo inside the Ubuntu guest VM.' >&2; exit 1; }
+case "$mode" in install|preview|check) ;; *) echo 'Usage: setup [install|preview|check]' >&2; exit 2 ;; esac
+guest_ip=${HELIUM_GUEST_IP:-$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++) if ($i=="src") {print $(i+1);exit}}')}
+ip -o -4 addr show scope global | awk '{sub(/\/.*/, "", $4); print $4}' | grep -Fxq "$guest_ip" || { echo 'Set HELIUM_GUEST_IP to an IPv4 address on the guest interface that receives forwarded traffic.' >&2; exit 1; }
+preview_curl() {
+    jq -r '"Host: " + (.Issuer | sub("^https://"; ""))' /etc/helium-node/config.json |
+        curl --noproxy '*' -H @- "$@"
+}
+check() {
+    preview_curl -fsS --max-time 10 "http://$guest_ip:8080/auth/login" -o /dev/null
+    local response
+    response=$(preview_curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "http://$guest_ip:8080/_helium/api/system")
+    [[ $response == 401 ]] || { echo "Preview gateway expected HTTP 401, received $response." >&2; return 1; }
+    python3 "$app/deployment/heliumdoctyle/check-node.py"
+    printf 'Panel and native node passed. Forward outer sandbox TCP 8080 to guest %s:8080.\n' "$guest_ip"
+}
+if [[ $mode == check ]]; then check; exit; fi
+exec 8>/run/lock/heliumdoctyle-daytona.lock
+flock -n 8 || { echo 'Another preview setup is running.' >&2; exit 1; }
+if [[ -f $state/public-url && $(cat "$state/public-url") != http://127.0.0.1:8080 ]]; then
+    echo 'Use a dedicated guest or an existing loopback HeliumDoctyle installation.' >&2; exit 1
+fi
+if [[ -n ${HELIUM_PREVIEW_FILE:-} ]]; then
+    preview=$(cat -- "$HELIUM_PREVIEW_FILE")
+else
+    read -rsp 'Paste the full HTTPS preview URL for sandbox port 8080: ' preview </dev/tty
+    echo
+fi
+preview=${preview%/}
+host=${preview#https://}
+[[ $preview == https://* && ${#host} -le 253 && $host =~ ^8080-([a-zA-Z0-9-]*[a-zA-Z0-9])([.][a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+$ ]] || {
+    echo 'Expected the port 8080 HTTPS preview origin without a path, credentials or query.' >&2; exit 1
+}
+host=${host,,}
+if [[ $mode == install ]]; then
+    if [[ -f $state/capacity ]]; then
+        read -r HELIUM_SLOTS HELIUM_DATA_GIB HELIUM_GAME_IP <"$state/capacity"
+        export HELIUM_SLOTS HELIUM_DATA_GIB HELIUM_GAME_IP
+    else
+        export HELIUM_GAME_IP=${HELIUM_GAME_IP:-$guest_ip}
+    fi
+    unset HELIUM_DOMAIN
+    bash "$src/install.sh"
+fi
+[[ -f $app/.env && -f $app/deployment/daytona/node-config.php && -f /var/lib/heliumdoctyle-native/complete ]] || { echo 'Run setup install first.' >&2; exit 1; }
+# Store signed origins only in root-controlled config. Keep them out of process arguments.
+exec 9>"$state/lock"
+flock -n 9 || { echo 'The base installer is running. Retry when it finishes.' >&2; exit 1; }
+umask 077
+tmp=$(mktemp -d "$state/preview.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+printf '%s\n' "$host" >"$tmp/host"
+python3 - "$tmp" "$app" "$guest_ip" <<'PY'
+from pathlib import Path
+import sys
+tmp, app = map(Path, sys.argv[1:3])
+host = (tmp / 'host').read_text().strip()
+settings = (app / '.env').read_text().splitlines()
+keys = {'HELIUM_PREVIEW_ORIGIN', 'SESSION_SECURE_COOKIE'}
+settings = [s for s in settings if s.partition('=')[0] not in keys]
+settings += ['HELIUM_PREVIEW_ORIGIN=https://' + host, 'SESSION_SECURE_COOKIE=true']
+(tmp / 'env').write_text('\n'.join(settings) + '\n')
+template = (app / 'deployment/daytona/nginx.conf').read_text()
+(tmp / 'nginx').write_text(template.replace('GUEST_IP', sys.argv[3]).replace('PREVIEW_HOST', host))
+PY
+site=/etc/nginx/sites-available/heliumdoctyle-preview
+# Validate the candidate with the packaged nginx snippets before changing active configuration.
+{ echo 'events {} http {'; cat "$tmp/nginx"; echo '}'; } >"$tmp/test.conf"
+# Relative includes in the candidate resolve against its config directory.
+ln -s /etc/nginx/fastcgi_params "$tmp/fastcgi_params"
+nginx -t -q -c "$tmp/test.conf"
+enabled=/etc/nginx/sites-enabled/heliumdoctyle-preview
+if [[ -e $enabled || -L $enabled ]]; then
+    [[ -L $enabled && $(readlink -f "$enabled") == "$site" ]] || { echo 'Existing nginx site uses the preview name.' >&2; exit 1; }
+    touch "$tmp/was-enabled"
+fi
+[[ ! -f $site ]] || cp -p "$site" "$tmp/original-site"
+cp -p "$app/.env" "$tmp/original-env"
+cp -p "$state/node.json" "$tmp/original-install-node"
+cp -p /etc/helium-node/config.json "$tmp/original-node"
+rollback() {
+    local result=$?
+    trap - EXIT
+    if ((result != 0)); then
+        set +e
+        echo 'Preview configuration failed. Restoring the previous configuration.' >&2
+        cp -p "$tmp/original-env" "$app/.env"
+        cp -p "$tmp/original-install-node" "$state/node.json"
+        cp -p "$tmp/original-node" /etc/helium-node/config.json
+        if [[ -f $tmp/original-site ]]; then cp -p "$tmp/original-site" "$site"; else rm -f "$site"; fi
+        [[ -f $tmp/was-enabled ]] || rm -f "$enabled"
+        (cd "$app" && runuser -u www-data -- php artisan config:clear)
+        systemctl restart helium-node heliumdoctyle-queue
+        systemctl reload php8.3-fpm nginx
+    fi
+    rm -rf "$tmp"
+    exit "$result"
+}
+trap rollback EXIT
+install -m0600 "$tmp/nginx" "$site.new"
+mv -f "$site.new" "$site"
+ln -sfn "$site" "$enabled"
+nginx -t -q
+install -m0640 -o root -g www-data "$tmp/env" "$app/.env.preview"
+mv -f "$app/.env.preview" "$app/.env"
+cd "$app"
+runuser -u www-data -- php artisan config:clear
+runuser -u www-data -- php deployment/daytona/node-config.php >"$tmp/node"
+jq -e '.Listen == "127.0.0.2:8443" and .Panel == "http://127.0.0.1:8080" and (.Issuer | startswith("https://8080-")) and (.Token | length >= 32)' "$tmp/node" >/dev/null
+install -m0600 "$tmp/node" "$state/node.json"
+install -m0640 -o root -g helium-node "$tmp/node" /etc/helium-node/config.json.new
+mv -f /etc/helium-node/config.json.new /etc/helium-node/config.json
+systemctl restart helium-node heliumdoctyle-queue
+systemctl reload php8.3-fpm nginx
+for attempt in {1..10}; do
+    # nginx reloads asynchronously, and a rotated origin must be active before probing.
+    if preview_curl -fs --max-time 3 "http://$guest_ip:8080/auth/login" -o /dev/null; then break; fi
+    sleep 1
+done
+check

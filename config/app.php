@@ -62,7 +62,9 @@ return [
     |
     */
 
-    'url' => env('APP_URL', 'http://localhost'),
+    'url' => env('HELIUM_PREVIEW_ORIGIN', env('APP_URL', 'http://localhost')),
+
+    'helium_preview_origin' => env('HELIUM_PREVIEW_ORIGIN'),
 
     /*
     |--------------------------------------------------------------------------

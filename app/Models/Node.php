@@ -135,6 +135,16 @@ class Node extends Model implements Identifiable
         return sprintf('%s://%s:%s', $this->scheme, $this->fqdn, $this->daemonListen);
     }
 
+    private function usesPreview(): bool
+    {
+        return config('app.helium_preview_origin') && $this->getConnectionAddress() === 'http://127.0.0.2:8443';
+    }
+
+    public function getBrowserAddress(): string
+    {
+        return $this->usesPreview() ? config('app.helium_preview_origin') . '/_helium' : $this->getConnectionAddress();
+    }
+
     /**
      * Returns the configuration as an array.
      */
@@ -148,7 +158,7 @@ class Node extends Model implements Identifiable
 
         return [
             'Listen' => $host . ':' . ($proxy ? 8081 : $this->daemonListen),
-            'Panel' => $panel,
+            'Panel' => $this->usesPreview() ? 'http://127.0.0.1:8080' : $panel,
             'Issuer' => $panel,
             'Audience' => $this->getConnectionAddress(),
             'TokenID' => $this->daemon_token_id,

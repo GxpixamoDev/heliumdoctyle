@@ -54,7 +54,7 @@ class FileUploadController extends ClientApiController
 
         return sprintf(
             '%s/upload/file?token=%s',
-            $server->node->getConnectionAddress(),
+            $server->node->getBrowserAddress(),
             $token->toString()
         );
     }

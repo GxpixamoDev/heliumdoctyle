@@ -40,3 +40,5 @@ The file manager creates tar.gz archives and extracts tar.gz and ZIP archives. T
 systemctl status nginx php8.3-fpm mariadb helium-node helium-agent heliumdoctyle-queue heliumdoctyle-schedule.timer
 journalctl -u helium-node -u helium-agent --since today
 ```
+
+For a custom VM nested inside Daytona, the [Daytona guest guide](../daytona/README.md) covers the single-port HTTPS preview, sandbox-to-guest forwarding and signed-link renewal.
