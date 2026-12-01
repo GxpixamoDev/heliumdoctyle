@@ -17,7 +17,8 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 curl -fsSL --retry 3 -o "$work/panel.tar.gz" \
     https://codeload.github.com/GxpixamoDev/heliumdoctyle/tar.gz/refs/heads/main
-tar -xzf "$work/panel.tar.gz" --strip-components=1 -C "$work"
+mkdir "$work/source"
+tar -xzf "$work/panel.tar.gz" --strip-components=1 -C "$work/source"
 
 preview_file=${HELIUM_PREVIEW_FILE:-}
 generated=false
@@ -38,7 +39,7 @@ if [[ -z $preview_file && $auto_preview == true ]]; then
 fi
 unset key
 
-command=(bash "$work/deployment/daytona/setup" install)
+command=(bash "$work/source/deployment/daytona/setup" install)
 if [[ -n $preview_file ]]; then command=(env "HELIUM_PREVIEW_FILE=$preview_file" "${command[@]}"); fi
 if (( EUID != 0 )); then command=(sudo "${command[@]}"); fi
 "${command[@]}"

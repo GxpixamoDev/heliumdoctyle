@@ -32,9 +32,13 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get -o DPkg::Lock::Timeout=180 install -y --no-install-recommends nginx mariadb-server php8.3-fpm php-cli php-mysql php-xml php-zip php-bcmath php-curl php-mbstring php-gd composer rsync unzip curl ca-certificates
 systemctl enable --now mariadb php8.3-fpm
+# Earlier bootstraps placed the signed preview URL beside the source files.
+# Protect any copy from an interrupted run before making the app traversable.
+if [[ -f "$app/preview-url" && ! -L "$app/preview-url" ]]; then chmod 0600 "$app/preview-url"; fi
 install -d "$app"
-rsync -a --chown=root:root --chmod=go-w --exclude=.git --exclude=.env --exclude=vendor --exclude=node_modules --exclude=bootstrap/cache --exclude=storage "$src/" "$app/"
+rsync -a --chown=root:root --chmod=Dugo+rx,Fugo+r,go-w --exclude=/preview-url --exclude=/panel.tar.gz --exclude=.git --exclude=.env --exclude=vendor --exclude=node_modules --exclude=bootstrap/cache --exclude=storage "$src/" "$app/"
 cd "$app"
+runuser -u www-data -- test -r "$app/artisan" || { echo "www-data cannot read $app/artisan after copying the Panel." >&2; exit 1; }
 install -d -o www-data -g www-data storage/{logs,app/public,framework/{cache/data,sessions,views}} bootstrap/cache
 cache="$state/panel-1.15.2.tar.gz"
 digest=572aacdf896e2dbce3df4c42f055e77a1e419598b224b7d6ebf3bf41462af8cf
